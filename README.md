@@ -30,6 +30,7 @@
 
 ```
 c3treesitter/
+├── LICENSE                   # 本仓库代码的许可：MIT
 ├── project.json              # 六个 target：静态库 / 源库 / 测试 / demo / ABI 探针 / 基准
 ├── src/
 │   ├── ts_abi.c3             # module ts_abi：TSLanguage / TSLexer 的二进制布局镜像
@@ -69,10 +70,12 @@ c3treesitter/
 │   ├── test_c3_grammar.c3    # C3 grammar 的测试（关键字抽取、外部扫描器、extra）
 │   ├── test_highlight.c3     # 上色渲染的测试（html 转义、颜色映射、ansi 输出）
 │   └── fixtures/             # 两个测试用 grammar（带外部扫描器的、带冲突的）
-├── vendor/tree-sitter-json/  # ABI 15 的 JSON grammar（C 侧产物，由 tree-sitter CLI 生成）
-├── vendor/tree-sitter-c3/    # ABI 15 的 C3 grammar（C 侧产物，带外部扫描器）
-│   ├── src/                 # grammar 的 C 侧产物
-│   └── queries/             # grammar 自带的查询（highlights / folds / injections）
+├── vendor/                   # 第三方 grammar 产物，各按自己的许可授权
+│   ├── THIRD_PARTY_NOTICES.md # 第三方组件的许可声明（tree-sitter-c3 / tree-sitter-json / 运行时头文件）
+│   ├── tree-sitter-json/    # ABI 15 的 JSON grammar（C 侧产物，由 tree-sitter CLI 生成）
+│   └── tree-sitter-c3/      # ABI 15 的 C3 grammar（C 侧产物，带外部扫描器）
+│       ├── src/              # grammar 的 C 侧产物
+│       └── queries/          # grammar 自带的查询（highlights / folds / injections）
 └── scripts/
     ├── c3treesitter.nu       # 统一入口：build / test / clean / fmt / package / doc / demo / all
     └── lib/c3treesitter.nu   # 共享辅助函数
@@ -444,3 +447,17 @@ Unicode 位置、游标遍历、grammar 表常量、MISSING 节点、查询引�
 ```bash
 nu scripts/c3treesitter.nu -- test
 ```
+
+## 许可证
+
+本仓库自己的代码（`src/`、`examples/`、`test/`、`scripts/`）以 **MIT** 协议发布，
+见仓库根目录的 `LICENSE`（Copyright (c) 2026 SmiteWindows）。
+
+`vendor/` 下是第三方项目的产物，它们按各自的许可授权，不受上面的 MIT 覆盖，
+逐项声明在 `vendor/THIRD_PARTY_NOTICES.md`：
+
+| 组件 | 上游 | 许可 | Copyright |
+|---|---|---|---|
+| tree-sitter-c3 | https://github.com/c3lang/tree-sitter-c3 | MIT | (c) 2024 Christian Buttner |
+| tree-sitter-json | https://github.com/tree-sitter/tree-sitter-json | MIT | (c) 2014 Max Brunsfeld |
+| tree-sitter 运行时头文件 | https://github.com/tree-sitter/tree-sitter | MIT | (c) 2018 Max Brunsfeld |
