@@ -29,6 +29,7 @@ struct Subtree
 	bool visible;
 	bool named;
 	bool missing;
+	bool is_keyword;
 	uint start_byte;
 	uint end_byte;
 	Point start_point;

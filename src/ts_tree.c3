@@ -105,6 +105,7 @@ fn sz Tree.add_leaf(&self, ushort symbol, uint start_byte, uint end_byte, Point 
 	node.visible = metadata.visible;
 	node.named = metadata.named;
 	node.missing = false;
+	node.is_keyword = false;
 	node.start_byte = start_byte;
 	node.end_byte = end_byte;
 	node.start_point = start_point;
@@ -155,6 +156,7 @@ fn sz Tree.add_node(&self, ushort symbol, ushort production_id, sz[] children)
 	node.visible = metadata.visible;
 	node.named = metadata.named;
 	node.missing = false;
+	node.is_keyword = false;
 	node.first_child = first_child;
 	node.child_count = children.len;
 	node.parent = ts_subtree::NO_NODE;

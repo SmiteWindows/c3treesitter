@@ -83,6 +83,29 @@ fn void run_query(ts::Node root)
 	}
 }
 
+fn void run_c3()
+{
+	io::printn("");
+	io::printn("=== the c3 grammar ===");
+
+	ts::Parser parser;
+	parser.init(ts::c3_language());
+	defer parser.release();
+
+	char[] source = "module hello;\n\nimport std::io;\n\nfn int main()\n{\n\tio::printn(\"hello\");\n\treturn 0;\n}\n";
+	io::printfn("source : %s", (String)source);
+
+	if (try ts::Tree tree = parser.parse(source))
+	{
+		defer tree.release();
+		ts::Node root = ts::tree_root_node(&tree);
+		ts::DString sexp = ts::node_sexp(root);
+		defer sexp.free();
+		io::printfn("sexp   : %s", (String)sexp.str_view());
+		io::printfn("error  : %s", ts::tree_has_error(&tree) ? "yes" : "no");
+	}
+}
+
 fn void main()
 {
 	io::printn("=== c3treesitter demo ===");
@@ -115,6 +138,7 @@ fn void main()
 		print_tree(root, 1);
 
 		walk_with_cursor(&tree);
+		run_c3();
 		return;
 	}
 	io::printn("the parse produced no tree");

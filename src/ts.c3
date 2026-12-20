@@ -55,6 +55,16 @@ fn Language json_language()
 }
 
 <*
+ The c3 grammar that is shipped with the project. It is the grammar of the
+ c3 language itself, it was generated with tree-sitter from the grammar
+ of github.com/c3lang/tree-sitter-c3 and it uses an external scanner.
+*>
+fn Language c3_language()
+{
+	return ts_language::language_from_raw(ts_abi::tree_sitter_c3());
+}
+
+<*
  Use a grammar that tree-sitter generated. The tables of the grammar stay
  with the grammar, the runtime never copies them. This is the way to
  work with more than one grammar.

@@ -334,6 +334,19 @@ fn bool Language.has_reduce_action(&self, ushort state, ushort symbol)
 }
 
 <*
+ True when the state knows the symbol at all, it has a shift or a reduce
+ action for it. The keyword of a grammar is only used when the state of
+ the parser knows it.
+*>
+fn bool Language.has_actions(&self, ushort state, ushort symbol)
+{
+	if (symbol == ts_abi::TS_BUILTIN_SYM_ERROR) return false;
+	if (symbol == ts_abi::TS_BUILTIN_SYM_ERROR_REPEAT) return false;
+	if (symbol >= self.raw.symbol_count) return false;
+	return self.table_entry(state, symbol).action_count > 0;
+}
+
+<*
  The alias of the child at the given structural index of a production.
  A production id of zero means that the production has no aliases.
 *>

@@ -48,6 +48,11 @@ alias LexRangeStartFn = fn bool(TsLexer*);
 alias LexEofFn = fn bool(TsLexer*);
 alias LexLogFn = fn void(TsLexer*, char*);
 alias LexFn = fn bool(TsLexer*, ushort);
+<*
+ The lexer that reads the keywords of a grammar, it reads the text of a
+ word a second time and tells when the word is a keyword.
+*>
+alias KeywordLexFn = fn bool(TsLexer*, ushort);
 
 <*
  The callbacks of an external scanner. A grammar that needs more than the
@@ -147,7 +152,7 @@ struct TsLanguage
 	ushort* alias_sequences;
 	void* lex_modes;
 	LexFn lex_fn;
-	void* keyword_lex_fn;
+	KeywordLexFn keyword_lex_fn;
 	ushort keyword_capture_token;
 	bool* external_scanner_states;
 	ushort* external_scanner_symbol_map;
@@ -171,6 +176,12 @@ struct TsLanguage
  The entry point that every generated grammar exports.
 *>
 extern fn TsLanguage* tree_sitter_json() @cname("tree_sitter_json");
+
+<*
+ The entry point of the c3 grammar that ships with the project. It is the
+ grammar of the c3 language itself.
+*>
+extern fn TsLanguage* tree_sitter_c3() @cname("tree_sitter_c3");
 
 <*
  The entry point of the grammar of the test fixture that has an

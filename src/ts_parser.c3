@@ -48,6 +48,13 @@ const uint SCANNER_BUFFER_SIZE = 1024;
 const uint TIMEOUT_CHECK_INTERVAL = 256;
 
 <*
+ The lex state that marks the end of a non terminal extra. A grammar that
+ holds an extra that is a rule of its own uses it, the parser reduces the
+ rule of the extra without a token when it meets it.
+*>
+const ushort NO_LEX_STATE = 0xFFFF;
+
+<*
  A token of an old tree that the parser can use again.
 *>
 struct ReusableToken
@@ -496,12 +503,86 @@ fn sz Parser.make_leaf(&self, ts_tree::Tree* tree)
 }
 
 <*
+ A grammar can hold keywords, the words that stand for a token of their
+ own when the grammar wants them. The word token of the grammar holds
+ the words, the keyword lexer of the grammar reads the same text again
+ and tells when the word is a keyword. A keyword is only used when the
+ state of the parser knows it, otherwise the word is kept.
+*>
+fn sz Parser.make_keyword_leaf(&self, ts_tree::Tree* tree, ushort state)
+{
+	uint start_byte = self.lexer.token_start_byte;
+	uint end_byte = self.lexer.token_end_byte;
+	Point start_point = self.lexer.token_start_point;
+	Point end_point = self.lexer.token_end_point;
+	ushort symbol = self.lexer.data.result_symbol;
+	ushort word = self.language.raw.keyword_capture_token;
+	if (word && symbol == word && self.language.raw.keyword_lex_fn)
+	{
+		// The keyword lexer reads the text of the word again, it starts
+		// at the place where the word starts.
+		self.lexer.reset(start_byte);
+		self.lexer.start();
+		bool is_keyword = self.language.raw.keyword_lex_fn(&self.lexer.data, 0);
+		if (is_keyword
+			&& self.lexer.token_end_byte == end_byte
+			&& (self.language.has_actions(state, self.lexer.data.result_symbol)
+				|| self.language.is_reserved_word(state, self.lexer.data.result_symbol)))
+		{
+			symbol = self.lexer.data.result_symbol;
+		}
+	}
+	sz leaf = tree.add_leaf(symbol, start_byte, end_byte, start_point, end_point);
+	if (symbol != word && word) tree.nodes.get_ref(leaf).is_keyword = true;
+	return leaf;
+}
+
+<*
+ The ways that the parser can go on, they come from the actions of a
+ table entry. An action that only repeats does not move the parser
+ forward and is left out.
+*>
+fn void Parser.collect_candidates(&self, ts_language::TableEntry entry)
+{
+	self.candidates.clear();
+	for (uint i = 0; i < entry.action_count; i++)
+	{
+		ts_language::Action candidate = self.language.action(entry, i);
+		if (candidate.type == ts_abi::TS_ACTION_SHIFT && candidate.repetition) continue;
+		self.candidates.push(candidate);
+	}
+}
+
+<*
+ The parser stands at the end of a non terminal extra, the rule of the
+ extra is reduced without a token. The table of the state holds the
+ action under the end of the input.
+*>
+fn bool Parser.reduce_extra(&self, ts_tree::Tree* tree, ushort state)
+{
+	ts_language::TableEntry entry = self.language.table_entry(state, ts_abi::TS_BUILTIN_SYM_END);
+	for (uint i = 0; i < entry.action_count; i++)
+	{
+		ts_language::Action action = self.language.action(entry, i);
+		if (action.type != ts_abi::TS_ACTION_REDUCE) continue;
+		self.reduce(tree, action, true);
+		return true;
+	}
+	return false;
+}
+
+<*
  Scan the next token.
 *>
 fn sz Parser.lex(&self, ts_tree::Tree* tree, ushort state)
 {
 	uint start_byte = self.stack_position(tree);
 	if (self.skip_position > start_byte) start_byte = self.skip_position;
+	ushort lex_state = self.language.lex_state(state);
+
+	// A lex state of 0xffff marks the end of a non terminal extra, the
+	// parser has to reduce the rule of the extra without a token.
+	if (lex_state == NO_LEX_STATE) return ts_subtree::NO_NODE;
 
 	// A token of the old tree that the change did not touch is used
 	// again, the lexer does not have to read the text a second time.
@@ -513,7 +594,6 @@ fn sz Parser.lex(&self, ts_tree::Tree* tree, ushort state)
 
 	self.lexer.reset(start_byte);
 	self.lexer.start();
-	ushort lex_state = self.language.lex_state(state);
 	ushort external_lex_state = self.language.external_lex_state(state);
 
 	// The external scanner gets the first chance when the state allows
@@ -540,7 +620,7 @@ fn sz Parser.lex(&self, ts_tree::Tree* tree, ushort state)
 
 	if (self.language.raw.lex_fn(&self.lexer.data, lex_state))
 	{
-		return self.make_leaf(tree);
+		return self.make_keyword_leaf(tree, state);
 	}
 
 	// The token could not be scanned, try again with the lexer mode of
@@ -549,7 +629,7 @@ fn sz Parser.lex(&self, ts_tree::Tree* tree, ushort state)
 	self.lexer.start();
 	if (self.language.raw.lex_fn(&self.lexer.data, self.language.lex_state(ERROR_STATE)))
 	{
-		return self.make_leaf(tree);
+		return self.make_keyword_leaf(tree, state);
 	}
 
 	// Nothing can be scanned here, skip the characters that cannot be
@@ -692,7 +772,7 @@ fn bool Parser.push_missing_token(&self, ts_tree::Tree* tree, sz lookahead)
 	foreach (ts_language::Action action : self.reduce_candidates.array_view())
 	{
 		self.save_state(tree);
-		self.reduce(tree, action);
+		self.reduce(tree, action, false);
 		if (self.try_missing_token(tree, lookahead)) return true;
 		self.restore_state(tree);
 	}
@@ -703,7 +783,7 @@ fn bool Parser.push_missing_token(&self, ts_tree::Tree* tree, sz lookahead)
  Apply a reduce action, the children of the new node are taken from the
  stack.
 *>
-fn void Parser.reduce(&self, ts_tree::Tree* tree, ts_language::Action action)
+fn void Parser.reduce(&self, ts_tree::Tree* tree, ts_language::Action action, bool end_of_non_terminal_extra)
 {
 	sz count = (sz)action.child_count;
 	// The count of a reduce action does not include the extra tokens, they
@@ -742,6 +822,13 @@ fn void Parser.reduce(&self, ts_tree::Tree* tree, ts_language::Action action)
 	ushort state = self.top_state();
 	ushort next_state = self.language.next_state(state, action.symbol);
 	sz parent = tree.add_node(action.symbol, action.production_id, self.scratch.array_view());
+
+	// The rule of an extra that is a rule of its own stays in the state
+	// it was parsed in, the node of the extra becomes an extra itself.
+	if (end_of_non_terminal_extra && next_state == state)
+	{
+		tree.nodes.get_ref(parent).extra = true;
+	}
 	self.push(parent, next_state);
 	foreach (sz extra : self.extras.array_view())
 	{
@@ -979,6 +1066,14 @@ fn ts_tree::Tree? Parser.run(&self, char[] source)
 			recovered = false;
 			self.missing_count = 0;
 			lookahead = self.lex(&tree, state);
+			if (lookahead == ts_subtree::NO_NODE)
+			{
+				// The parser stands at the end of a non terminal extra,
+				// the rule of the extra is reduced without a token.
+				if (!self.reduce_extra(&tree, state)) break;
+				needs_lex = true;
+				continue;
+			}
 		}
 		ushort symbol = tree.nodes.get_ref(lookahead).symbol;
 		ts_language::TableEntry entry = self.language.table_entry(state, symbol);
@@ -988,12 +1083,26 @@ fn ts_tree::Tree? Parser.run(&self, char[] source)
 		// The actions of the entry are the ways that the parser can go
 		// on. An action that only repeats does not move the parser
 		// forward and is left out.
-		self.candidates.clear();
-		for (uint i = 0; i < entry.action_count; i++)
+		self.collect_candidates(entry);
+
+		// A keyword that the state does not know is no error when the
+		// state knows the word of the grammar, the word is used then.
+		if (!self.candidates.len())
 		{
-			ts_language::Action candidate = self.language.action(entry, i);
-			if (candidate.type == ts_abi::TS_ACTION_SHIFT && candidate.repetition) continue;
-			self.candidates.push(candidate);
+			ushort word = self.language.raw.keyword_capture_token;
+			if (word && symbol != word && tree.nodes.get_ref(lookahead).is_keyword
+				&& !self.language.is_reserved_word(state, symbol)
+				&& self.language.has_actions(state, word))
+			{
+				ts_subtree::Subtree* node = tree.nodes.get_ref(lookahead);
+				node.symbol = word;
+				ts_abi::SymbolMetadata metadata = self.language.symbol_metadata(word);
+				node.visible = metadata.visible;
+				node.named = metadata.named;
+				symbol = word;
+				entry = self.language.table_entry(state, symbol);
+				self.collect_candidates(entry);
+			}
 		}
 
 		uint action_index = 0;
@@ -1036,7 +1145,7 @@ fn ts_tree::Tree? Parser.run(&self, char[] source)
 			}
 			else if (action.type == ts_abi::TS_ACTION_REDUCE)
 			{
-				self.reduce(&tree, action);
+				self.reduce(&tree, action, false);
 				status = 2;
 			}
 			else if (action.type == ts_abi::TS_ACTION_ACCEPT)

@@ -11,10 +11,13 @@
     "test/**"
   ],
   "c-sources": [
-    "vendor/tree-sitter-json/src/parser.c"
+    "vendor/tree-sitter-json/src/parser.c",
+    "vendor/tree-sitter-c3/src/c3_parser.c",
+    "vendor/tree-sitter-c3/src/c3_scanner.c"
   ],
   "c-include-dirs": [
-    "vendor/tree-sitter-json/src"
+    "vendor/tree-sitter-json/src",
+    "vendor/tree-sitter-c3/src"
   ],
   "output": "build",
   "opt": "O2",
