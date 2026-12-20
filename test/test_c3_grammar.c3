@@ -6,8 +6,12 @@
  external scanner for the comments and for the real literals.
 *>
 module test_c3_grammar;
+import std::collections::list;
+import std::core::mem;
 import std::core::string;
 import std::core::test;
+import std::io;
+import std::io::file;
 import ts;
 import ts_query;
 import ts_query_cursor;
@@ -190,4 +194,129 @@ fn void test_c3_grammar_finds_an_error() @test
 {
 	const char[] SOURCE = "fn int main( {}\n";
 	test::@check(!parses_clean(SOURCE), "the broken code has an error");
+}
+
+<*
+ True when the file is there.
+*>
+fn bool file_exists(String path)
+{
+	if (try io::File handle = file::open(path, "rb"))
+	{
+		handle.close();
+		return true;
+	}
+	return false;
+}
+
+<*
+ The path of the query file of the grammar. The test usually runs in the
+ root of the project, the other paths cover the places around it.
+*>
+fn String find_query_file()
+{
+	String[4] candidates = {
+		"vendor/tree-sitter-c3/queries/highlights.scm",
+		"../vendor/tree-sitter-c3/queries/highlights.scm",
+		"../../vendor/tree-sitter-c3/queries/highlights.scm",
+		"../../../vendor/tree-sitter-c3/queries/highlights.scm"
+	};
+	foreach (String candidate : candidates)
+	{
+		if (file_exists(candidate)) return candidate;
+	}
+	return "";
+}
+
+<*
+ Read a file into a list of bytes, the list keeps the text.
+*>
+fn bool read_file(String path, List{char}* buffer)
+{
+	if (try io::File handle = file::open(path, "rb"))
+	{
+		defer handle.close();
+		char[4096] chunk;
+		while (true)
+		{
+			if (try sz read = handle.read(chunk[0..4095]))
+			{
+				if (!read) break;
+				for (sz i = 0; i < read; i++) buffer.push(chunk[i]);
+			}
+			else
+			{
+				break;
+			}
+		}
+		return true;
+	}
+	return false;
+}
+
+<*
+ The query of the grammar of c3 is a query that the editors use, it is
+ written for tree-sitter itself and it holds every kind of pattern that
+ the query language has. The runtime has to be able to read it and to
+ find the nodes that it names.
+*>
+fn void test_c3_grammar_reads_the_query_of_the_grammar() @test
+{
+	String path = find_query_file();
+	if (!path.len) return;
+
+	List{char} text;
+	text.init(mem, 64);
+	defer text.free();
+	test::@check(read_file(path, &text), "the query of the grammar is there");
+
+	uint error_offset = 0;
+	uint error_type = 0;
+	if (try ts_query::Query query = ts_query::query_new(ts::c3_language(), (String)text.array_view(), &error_offset, &error_type))
+	{
+		defer query.release();
+		test::@check(query.pattern_count() > 40, "the query holds many patterns");
+
+		const char[] SOURCE = "module hello;\n\nstruct Point\n{\n\tint x;\n}\n\nfn int main()\n{\n\tPoint point;\n\tint count = 42;\n\treturn count;\n}\n";
+		ts::Parser parser;
+		parser.init(ts::c3_language());
+		defer parser.release();
+		if (try ts::Tree tree = parser.parse(SOURCE))
+		{
+			defer tree.release();
+			ts_query_cursor::QueryCursor cursor = ts_query_cursor::query_cursor_new();
+			defer cursor.release();
+			cursor.exec(&query, ts::tree_root_node(&tree));
+			ts_query_cursor::QueryMatch match;
+			uint matches = 0;
+			bool has_keyword = false;
+			bool has_function = false;
+			bool has_type = false;
+			while (cursor.next_match(&match))
+			{
+				matches++;
+				for (sz i = 0; i < match.capture_count; i++)
+				{
+					if (try String name = query.capture_name_for_id(match.captures[i].index))
+					{
+						if (name.compare_to((String)"keyword.function") == 0) has_keyword = true;
+						if (name.compare_to((String)"function") == 0) has_function = true;
+						if (name.compare_to((String)"type") == 0) has_type = true;
+					}
+				}
+			}
+			test::@check(matches > 10, "the query finds the nodes of the code");
+			test::@check(has_keyword, "the query names the keyword of the function");
+			test::@check(has_function, "the query names the function");
+			test::@check(has_type, "the query names the type");
+		}
+		else
+		{
+			test::@check(false, "the code is parsed");
+		}
+	}
+	else
+	{
+		test::@check(false, "the query of the grammar is read");
+	}
 }

@@ -63,7 +63,16 @@
       "type": "executable",
       "sources": [
         "src/**",
+        "examples/file_text.c3",
         "examples/parse_c3.c3"
+      ]
+    },
+    "highlight_c3": {
+      "type": "executable",
+      "sources": [
+        "src/**",
+        "examples/file_text.c3",
+        "examples/highlight_c3.c3"
       ]
     },
     "probe_abi": {

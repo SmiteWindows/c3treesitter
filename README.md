@@ -50,6 +50,8 @@ c3treesitter/
 │   ├── probe_abi.c3          # ABI 探针：打印 grammar 表的常量做校验
 │   ├── bench.c3              # 基准：造一棵大树，量解析与查询的耗时
 │   ├── parse_c3.c3          # 命令行工具：用 C3 grammar 解析 .c3 文件并列出顶层条目
+│   ├── highlight_c3.c3      # 命令行工具：用 grammar 的查询给 .c3 文件上色
+│   ├── file_text.c3         # 例子用的公共模块：把文件读进列表
 │   └── consumer/             # 以 .c3l 源库方式消费本库的验证程序
 ├── test/
 │   ├── test_ts.c3            # 解析、节点、游标、ABI 15 的测试
@@ -67,6 +69,8 @@ c3treesitter/
 │   └── fixtures/             # 两个测试用 grammar（带外部扫描器的、带冲突的）
 ├── vendor/tree-sitter-json/  # ABI 15 的 JSON grammar（C 侧产物，由 tree-sitter CLI 生成）
 ├── vendor/tree-sitter-c3/    # ABI 15 的 C3 grammar（C 侧产物，带外部扫描器）
+│   ├── src/                 # grammar 的 C 侧产物
+│   └── queries/             # grammar 自带的查询（highlights / folds / injections）
 └── scripts/
     ├── c3treesitter.nu       # 统一入口：build / test / clean / fmt / package / doc / demo / all
     └── lib/c3treesitter.nu   # 共享辅助函数
@@ -106,6 +110,19 @@ src/ts_parser.c3: 35122 bytes, 12788 visible descendants, error: no
 ```
 
 用本运行时解析本项目自己的 30 个 C3 源文件，全部没有错误节点。
+
+grammar 自带的查询文件也接进来了（`vendor/tree-sitter-c3/queries/`）。其中
+`highlights.scm` 是编辑器用的高亮查询，它把查询语言的所有写法都用上了：匿名
+token 的选择、字段名、通配符、一个节点上的多个捕获，还有 `(#set! ...)` 这样的指令。
+`examples/highlight_c3.c3` 用它给 .c3 文件上色：
+
+```bash
+c3c build highlight_c3
+build\highlight_c3.exe src/ts_node.c3
+```
+
+捕获的名字决定颜色（`keyword.function` 是蓝色、`function` 是青色、`string` 是绿色、
+`comment` 是灰色……），和编辑器里的约定一致；也可以把别的查询文件传进去当第二个参数。
 
 ## 在自己的 C3 项目里用它
 
@@ -396,9 +413,10 @@ nu scripts/c3treesitter.nu -- doc
 Unicode 位置、游标遍历、grammar 表常量、MISSING 节点、查询引擎（30 项）、外部扫描器、
 输入回调、增量解析、冲突求解、**改动区间**、**按位置找节点**、**解析器上限**、
 **正则引擎**，**C3 grammar**（`test_c3_grammar.c3`：关键字抽取、块注释与文档注释的
-外部扫描器、实数字面量、结构体与函数名、错误代码），以及**深树与宽树**（`test_deep.c3`：
+外部扫描器、实数字面量、结构体与函数名、错误代码，以及 grammar 自带的 `highlights.scm`
+查询能不能读、能不能跑出匹配），以及**深树与宽树**（`test_deep.c3`：
 两万层的嵌套数组、两万项的宽数组，覆盖解析、S 表达式写出、查询、树编辑与兄弟节点查找
-——这些路径以前会顺着树递归两万层，直接把机器的栈用光）。一共 106 项。测试进程会做内存泄漏检查，
+——这些路径以前会顺着树递归两万层，直接把机器的栈用光）。一共 107 项。测试进程会做内存泄漏检查，
 因此每个用例都显式 `defer` 掉语法树、解析器、游标、查询与 S 表达式。
 
 `test/fixtures/` 里有两个测试用 grammar：`tree-sitter-ext` 带外部扫描器（读 `@@...@@`
