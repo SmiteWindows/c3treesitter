@@ -50,7 +50,8 @@ c3treesitter/
 │   ├── probe_abi.c3          # ABI 探针：打印 grammar 表的常量做校验
 │   ├── bench.c3              # 基准：造一棵大树，量解析与查询的耗时
 │   ├── parse_c3.c3          # 命令行工具：用 C3 grammar 解析 .c3 文件并列出顶层条目
-│   ├── highlight_c3.c3      # 命令行工具：用 grammar 的查询给 .c3 文件上色
+│   ├── highlight_c3.c3      # 命令行工具：用 grammar 的查询给 .c3 文件上色（ansi 或 html）
+│   ├── highlight_render.c3  # 上色的渲染模块：颜色映射、ansi 输出、html 页面
 │   ├── file_text.c3         # 例子用的公共模块：把文件读进列表
 │   └── consumer/             # 以 .c3l 源库方式消费本库的验证程序
 ├── test/
@@ -66,6 +67,7 @@ c3treesitter/
 │   ├── test_limits.c3         # 解析器时间与操作数上限的测试
 │   ├── test_regex.c3          # 正则引擎的测试
 │   ├── test_c3_grammar.c3    # C3 grammar 的测试（关键字抽取、外部扫描器、extra）
+│   ├── test_highlight.c3     # 上色渲染的测试（html 转义、颜色映射、ansi 输出）
 │   └── fixtures/             # 两个测试用 grammar（带外部扫描器的、带冲突的）
 ├── vendor/tree-sitter-json/  # ABI 15 的 JSON grammar（C 侧产物，由 tree-sitter CLI 生成）
 ├── vendor/tree-sitter-c3/    # ABI 15 的 C3 grammar（C 侧产物，带外部扫描器）
@@ -123,6 +125,20 @@ build\highlight_c3.exe src/ts_node.c3
 
 捕获的名字决定颜色（`keyword.function` 是蓝色、`function` 是青色、`string` 是绿色、
 `comment` 是灰色……），和编辑器里的约定一致；也可以把别的查询文件传进去当第二个参数。
+
+同一个工具还能输出 HTML 页面：`--html` 让它把带颜色的代码写成一个自带的页面
+（深色主题、行号槽、每种颜色一个 css class），`-o` 指定写进哪个文件，不给
+`-o` 就写到标准输出：
+
+```bash
+build\highlight_c3.exe --html -o build\ts_node.html src/ts_node.c3
+build\highlight_c3.exe --html src/ts_node.c3
+```
+
+页面是自包含的单个 html 文件，样式内联，不依赖外部资源；代码里的 `&`、`<`、`>`、`"`
+都会转义成实体，跨行的捕获在每行里各自开合一个 span。渲染的逻辑放在
+`examples/highlight_render.c3`（颜色映射、ansi 输出、html 页面三块），
+`test/test_highlight.c3` 覆盖它的转义、颜色映射和两种输出。
 
 ## 在自己的 C3 项目里用它
 
@@ -416,7 +432,8 @@ Unicode 位置、游标遍历、grammar 表常量、MISSING 节点、查询引�
 外部扫描器、实数字面量、结构体与函数名、错误代码，以及 grammar 自带的 `highlights.scm`
 查询能不能读、能不能跑出匹配），以及**深树与宽树**（`test_deep.c3`：
 两万层的嵌套数组、两万项的宽数组，覆盖解析、S 表达式写出、查询、树编辑与兄弟节点查找
-——这些路径以前会顺着树递归两万层，直接把机器的栈用光）。一共 107 项。测试进程会做内存泄漏检查，
+——这些路径以前会顺着树递归两万层，直接把机器的栈用光），以及**上色渲染**
+（`test_highlight.c3`：html 转义、捕获名到颜色的映射、css class、ansi 输出）。一共 112 项。测试进程会做内存泄漏检查，
 因此每个用例都显式 `defer` 掉语法树、解析器、游标、查询与 S 表达式。
 
 `test/fixtures/` 里有两个测试用 grammar：`tree-sitter-ext` 带外部扫描器（读 `@@...@@`

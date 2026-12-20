@@ -40,7 +40,8 @@
       "type": "test",
       "sources": [
         "src/**",
-        "test/**"
+        "test/**",
+        "examples/highlight_render.c3"
       ],
       "c-sources": [
         "test/fixtures/tree-sitter-ext/src/ext_parser.c",
@@ -72,6 +73,7 @@
       "sources": [
         "src/**",
         "examples/file_text.c3",
+        "examples/highlight_render.c3",
         "examples/highlight_c3.c3"
       ]
     },

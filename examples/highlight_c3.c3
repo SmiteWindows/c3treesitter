@@ -3,11 +3,12 @@
 
  A tool that highlights c3 code with a query of the grammar of c3. It
  reads the query file, runs it over a c3 file and prints the text with
- ansi colors. The colors come from the name of the capture, the query of
- the grammar names its captures the way that the editors do.
+ ansi colors. With --html it writes the same text as a html page that
+ uses the same colors, the page goes to the screen or to the file that
+ the -o option names.
 
  Usage:
-	highlight_c3 <file.c3> [query.scm]
+	highlight_c3 [--html] [-o out.html] <file.c3> [query.scm]
 *>
 module highlight_c3;
 
@@ -15,7 +16,9 @@ import std::collections::list;
 import std::core::mem;
 import std::core::string;
 import std::io;
+import std::io::file;
 import file_text;
+import highlight_render;
 import ts;
 
 <*
@@ -24,80 +27,41 @@ import ts;
 const char[] DEFAULT_QUERY = "vendor/tree-sitter-c3/queries/highlights.scm";
 
 <*
- The colors that the tool uses.
+ The text of the usage of the tool.
 *>
-const ushort COLOR_NONE = 0;
-const ushort COLOR_KEYWORD = 1;
-const ushort COLOR_KEYWORD_FUNCTION = 2;
-const ushort COLOR_FUNCTION = 3;
-const ushort COLOR_TYPE = 4;
-const ushort COLOR_VARIABLE = 5;
-const ushort COLOR_STRING = 6;
-const ushort COLOR_NUMBER = 7;
-const ushort COLOR_COMMENT = 8;
-const ushort COLOR_CONSTANT = 9;
-const ushort COLOR_OPERATOR = 10;
-const ushort COLOR_PUNCTUATION = 11;
-const ushort COLOR_MODULE = 12;
-const ushort COLOR_ATTRIBUTE = 13;
-const ushort COLOR_LABEL = 14;
-const ushort COLOR_CHARACTER = 15;
+const char[] USAGE = "usage: highlight_c3 [--html] [-o out.html] <file.c3> [query.scm]";
 
 <*
- The color that belongs to the name of a capture.
+ Write the page to the file that the caller named or to the screen. The
+ summary of the run goes to the screen, when the page goes to the screen
+ as well the summary goes to the error stream so that the page stays a
+ valid html document.
 *>
-fn ushort kind_of(String name)
+fn void write_page(DString* page, String out_path, String code_path, usz matches, usz bytes)
 {
-	if (name.starts_with("spell")) return COLOR_NONE;
-	if (name.starts_with("keyword.function")) return COLOR_KEYWORD_FUNCTION;
-	if (name.starts_with("keyword")) return COLOR_KEYWORD;
-	if (name.starts_with("function")) return COLOR_FUNCTION;
-	if (name.starts_with("type")) return COLOR_TYPE;
-	if (name.starts_with("variable")) return COLOR_VARIABLE;
-	if (name.starts_with("string")) return COLOR_STRING;
-	if (name.starts_with("number")) return COLOR_NUMBER;
-	if (name.starts_with("comment")) return COLOR_COMMENT;
-	if (name.starts_with("constant")) return COLOR_CONSTANT;
-	if (name.starts_with("boolean")) return COLOR_CONSTANT;
-	if (name.starts_with("operator")) return COLOR_OPERATOR;
-	if (name.starts_with("punctuation")) return COLOR_PUNCTUATION;
-	if (name.starts_with("module")) return COLOR_MODULE;
-	if (name.starts_with("attribute")) return COLOR_ATTRIBUTE;
-	if (name.starts_with("label")) return COLOR_LABEL;
-	if (name.starts_with("character")) return COLOR_CHARACTER;
-	return COLOR_NONE;
-}
-
-<*
- The ansi code of a color, the escape character is not part of it.
-*>
-fn String ansi_code(ushort kind)
-{
-	switch (kind)
+	String text = (String)page.str_view();
+	if (!out_path.len)
 	{
-		case COLOR_KEYWORD: return "[35m";
-		case COLOR_KEYWORD_FUNCTION: return "[34m";
-		case COLOR_FUNCTION: return "[36m";
-		case COLOR_TYPE: return "[33m";
-		case COLOR_VARIABLE: return "[37m";
-		case COLOR_STRING: return "[32m";
-		case COLOR_NUMBER: return "[96m";
-		case COLOR_COMMENT: return "[90m";
-		case COLOR_CONSTANT: return "[33m";
-		case COLOR_OPERATOR: return "[37m";
-		case COLOR_PUNCTUATION: return "[90m";
-		case COLOR_MODULE: return "[35m";
-		case COLOR_ATTRIBUTE: return "[33m";
-		case COLOR_LABEL: return "[35m";
-		case COLOR_CHARACTER: return "[32m";
-		default: return "[0m";
+		io::printn(text);
+		io::eprintfn("%s: %d matches, %d bytes", code_path, (int)matches, (int)bytes);
+		return;
 	}
+	if (try io::File handle = file::open(out_path, "wb"))
+	{
+		defer handle.close();
+		if (try sz written = io::fprint(&handle, text))
+		{
+			io::printfn("%s: %d bytes written", out_path, (int)written);
+			return;
+		}
+	}
+	io::printfn("%s: the file cannot be written", out_path);
 }
 
 <*
  Highlight one file with one query and print the text.
 *>
-fn void highlight(String code_path, String query_path)
+fn void highlight(String code_path, String query_path, String out_path, bool html)
 {
 	List{char} code;
 	code.init(mem, 64);
@@ -139,63 +103,22 @@ fn void highlight(String code_path, String query_path)
 			defer span_size.free();
 			for (sz i = 0; i < (sz)source.len; i++)
 			{
-				color_of.push(COLOR_NONE);
+				color_of.push(highlight_render::COLOR_NONE);
 				span_size.push(0);
 			}
 
-			ts::QueryCursor cursor = ts::query_cursor_new();
-			defer ts::query_cursor_release(&cursor);
-			ts::query_cursor_exec(&cursor, &query, ts::tree_root_node(&tree));
-			ts::QueryMatch match;
-			usz matches = 0;
-			while (ts::query_cursor_next_match(&cursor, &match))
-			{
-				matches++;
-				for (sz i = 0; i < match.capture_count; i++)
-				{
-					ts::Node node = match.captures[i].node;
-					uint start = ts::node_start_byte(node);
-					uint end = ts::node_end_byte(node);
-					if (end > source.len) end = (uint)source.len;
-					if (start >= end) continue;
-					if (try String name = ts::query_capture_name_for_id(&query, match.captures[i].index))
-					{
-						ushort kind = kind_of(name);
-						uint size = end - start;
-						for (sz b = (sz)start; b < (sz)end; b++)
-						{
-							if (!span_size[b] || size < span_size[b])
-							{
-								span_size[b] = size;
-								color_of[b] = kind;
-							}
-						}
-					}
-				}
-			}
+			usz matches = highlight_render::paint(source, &query, &tree, &color_of, &span_size);
 
 			DString out;
-			out.init(mem, source.len + 64);
+			out.init(mem, source.len * 2 + 4096);
 			defer out.free();
-			ushort current = COLOR_NONE;
-			for (sz i = 0; i < (sz)source.len; i++)
+			if (html)
 			{
-				ushort kind = color_of[i];
-				if (kind != current)
-				{
-					out.append_char((char)27);
-					out.append_string("[0m");
-					if (kind != COLOR_NONE)
-					{
-						out.append_char((char)27);
-						out.append_string(ansi_code(kind));
-					}
-					current = kind;
-				}
-				out.append_char(source[i]);
+				highlight_render::append_html(&out, code_path, source, &color_of, matches);
+				write_page(&out, out_path, code_path, matches, (usz)source.len);
+				return;
 			}
-			out.append_char((char)27);
-			out.append_string("[0m");
+			highlight_render::append_ansi(&out, source, &color_of);
 			io::printfn("%s", (String)out.str_view());
 			io::printfn("");
 			io::printfn("%s: %d matches, %d bytes", code_path, (int)matches, (int)source.len);
@@ -209,12 +132,49 @@ fn void highlight(String code_path, String query_path)
 
 fn void main(String[] args)
 {
-	if (args.len < 2)
+	String code_path = "";
+	String query_path = DEFAULT_QUERY;
+	String out_path = "";
+	bool html = false;
+	usz positional = 0;
+	for (usz i = 1; i < args.len; i++)
 	{
-		io::printn("usage: highlight_c3 <file.c3> [query.scm]");
+		String arg = args[i];
+		if (arg.compare_to((String)"--html") == 0)
+		{
+			html = true;
+			continue;
+		}
+		if (arg.compare_to((String)"-o") == 0)
+		{
+			if (i + 1 >= args.len)
+			{
+				io::printn((String)USAGE);
+				return;
+			}
+			i++;
+			out_path = args[i];
+			continue;
+		}
+		if (positional == 0)
+		{
+			code_path = arg;
+		}
+		else if (positional == 1)
+		{
+			query_path = arg;
+		}
+		else
+		{
+			io::printn((String)USAGE);
+			return;
+		}
+		positional++;
+	}
+	if (!code_path.len)
+	{
+		io::printn((String)USAGE);
 		return;
 	}
-	String query_path = DEFAULT_QUERY;
-	if (args.len > 2) query_path = args[2];
-	highlight(args[1], query_path);
+	highlight(code_path, query_path, out_path, html);
 }
