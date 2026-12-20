@@ -159,6 +159,20 @@ fn void test_c3_grammar_reads_a_struct() @test
 }
 
 <*
+ A real literal is read by the external scanner of the grammar. The
+ scanner does not mark the end of the token itself, the token ends where
+ the scanner stopped.
+*>
+fn void test_c3_grammar_reads_a_real_literal() @test
+{
+	const char[] SOURCE = "fn double main()\n{\n\treturn 1000.5;\n}\n";
+	test::@check(parses_clean(SOURCE), "the code has no error");
+	test::eq(1, (int)matches_in(SOURCE, "(real_literal)"));
+	String literal = first_capture_text(SOURCE, "(real_literal) @number");
+	test::@check(literal.compare_to((String)"1000.5") == 0, "the literal is 1000.5");
+}
+
+<*
  The header of a function carries the name of the function.
 *>
 fn void test_c3_grammar_reads_a_function_name() @test

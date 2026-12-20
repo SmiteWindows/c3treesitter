@@ -98,6 +98,7 @@ struct Lexer
 	Point token_start_point;
 	uint token_end_byte;
 	Point token_end_point;
+	bool token_end_marked;
 	uint lookahead_size;
 	bool at_eof;
 }
@@ -226,6 +227,7 @@ fn void Lexer.reset_state(&self, uint byte)
 	self.token_start_point = self.current_point;
 	self.token_end_byte = byte;
 	self.token_end_point = self.current_point;
+	self.token_end_marked = false;
 	self.lookahead_size = 0;
 	self.at_eof = false;
 	self.data.lookahead = 0;
@@ -355,6 +357,7 @@ fn void Lexer.start(&self)
 	self.token_start_point = self.current_point;
 	self.token_end_byte = self.current_byte;
 	self.token_end_point = self.current_point;
+	self.token_end_marked = false;
 	self.data.result_symbol = 0;
 	self.load_lookahead();
 }
@@ -367,6 +370,20 @@ fn void Lexer.mark_end(&self)
 {
 	self.token_end_byte = self.current_byte;
 	self.token_end_point = self.current_point;
+	self.token_end_marked = true;
+}
+
+<*
+ Finish the token. A scanner that does not mark the end of its token leaves
+ the end of the token at the place the scanner stopped, that is where the
+ token ends.
+*>
+fn void Lexer.finish(&self)
+{
+	if (self.token_end_marked) return;
+	self.token_end_byte = self.current_byte;
+	self.token_end_point = self.current_point;
+	self.token_end_marked = true;
 }
 
 <*

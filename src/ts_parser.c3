@@ -610,6 +610,7 @@ fn sz Parser.lex(&self, ts_tree::Tree* tree, ushort state)
 			// The scanner gives the number of the external token, the
 			// grammar knows the symbol that belongs to it.
 			self.lexer.data.result_symbol = self.language.external_token_symbol(self.lexer.data.result_symbol);
+			self.lexer.finish();
 			sz leaf = self.make_leaf(tree);
 			self.save_scanner_state(tree, leaf);
 			return leaf;
@@ -620,6 +621,7 @@ fn sz Parser.lex(&self, ts_tree::Tree* tree, ushort state)
 
 	if (self.language.raw.lex_fn(&self.lexer.data, lex_state))
 	{
+		self.lexer.finish();
 		return self.make_keyword_leaf(tree, state);
 	}
 
@@ -629,6 +631,7 @@ fn sz Parser.lex(&self, ts_tree::Tree* tree, ushort state)
 	self.lexer.start();
 	if (self.language.raw.lex_fn(&self.lexer.data, self.language.lex_state(ERROR_STATE)))
 	{
+		self.lexer.finish();
 		return self.make_keyword_leaf(tree, state);
 	}
 

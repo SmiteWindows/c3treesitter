@@ -49,6 +49,7 @@ c3treesitter/
 │   ├── demo.c3               # 演示程序：打印 S 表达式、节点树与游标遍历
 │   ├── probe_abi.c3          # ABI 探针：打印 grammar 表的常量做校验
 │   ├── bench.c3              # 基准：造一棵大树，量解析与查询的耗时
+│   ├── parse_c3.c3          # 命令行工具：用 C3 grammar 解析 .c3 文件并列出顶层条目
 │   └── consumer/             # 以 .c3l 源库方式消费本库的验证程序
 ├── test/
 │   ├── test_ts.c3            # 解析、节点、游标、ABI 15 的测试
@@ -86,6 +87,25 @@ nu scripts/c3treesitter.nu -- test
 # 检查/修复代码风格（4 空格缩进转 Tab）
 nu scripts/c3treesitter.nu -- fmt --fix
 ```
+
+## 解析 C3 代码
+
+项目自带 C3 grammar，可以直接解析 C3 代码。`examples/parse_c3.c3` 是一个命令行
+工具，它读入 .c3 文件，打印文件大小、树的规模、有没有错误，以及每个顶层条目：
+
+```bash
+c3c build parse_c3
+build\parse_c3.exe src/ts_parser.c3 test/test_query.c3
+```
+
+```
+src/ts_parser.c3: 35122 bytes, 12788 visible descendants, error: no
+  1:1 module_declaration
+  14:1 import_declaration
+  ...
+```
+
+用本运行时解析本项目自己的 30 个 C3 源文件，全部没有错误节点。
 
 ## 在自己的 C3 项目里用它
 
@@ -258,7 +278,9 @@ fn void main()
    回调拿到的指针可以直接还原成 `Lexer*`。
 2. **词法分析**：grammar 的 `lex_fn` 通过 `TSLexer` 回调驱动 C3 词法器，C3 侧负责
    UTF-8 解码、行列位置、token 边界（`mark_end`）与空白跳过（`advance(..., skip)`）。
-   文本可以整块给出，也可以由回调分块给出，词法器按需取数。
+   扫描器如果自己不标记结束位置，token 就结束在扫描器停下的地方——C3 grammar 的
+   实数字面量就是这样交给外部扫描器的。文本可以整块给出，也可以由回调分块给出，
+   词法器按需取数。
 3. **外部扫描器**：状态允许外部 token 时，解析器先调 grammar 的外部扫描器
    （`create` / `scan` / `serialize` / `deserialize`），扫描器不认领时再交给生成的词法器。
    扫描器的状态跟着 token 一起存在树里。
@@ -374,9 +396,9 @@ nu scripts/c3treesitter.nu -- doc
 Unicode 位置、游标遍历、grammar 表常量、MISSING 节点、查询引擎（30 项）、外部扫描器、
 输入回调、增量解析、冲突求解、**改动区间**、**按位置找节点**、**解析器上限**、
 **正则引擎**，**C3 grammar**（`test_c3_grammar.c3`：关键字抽取、块注释与文档注释的
-外部扫描器、结构体与函数名、错误代码），以及**深树与宽树**（`test_deep.c3`：两万层的
-嵌套数组、两万项的宽数组，覆盖解析、S 表达式写出、查询、树编辑与兄弟节点查找——这些
-路径以前会顺着树递归两万层，直接把机器的栈用光）。一共 105 项。测试进程会做内存泄漏检查，
+外部扫描器、实数字面量、结构体与函数名、错误代码），以及**深树与宽树**（`test_deep.c3`：
+两万层的嵌套数组、两万项的宽数组，覆盖解析、S 表达式写出、查询、树编辑与兄弟节点查找
+——这些路径以前会顺着树递归两万层，直接把机器的栈用光）。一共 106 项。测试进程会做内存泄漏检查，
 因此每个用例都显式 `defer` 掉语法树、解析器、游标、查询与 S 表达式。
 
 `test/fixtures/` 里有两个测试用 grammar：`tree-sitter-ext` 带外部扫描器（读 `@@...@@`

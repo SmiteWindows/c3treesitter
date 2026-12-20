@@ -59,6 +59,13 @@
         "examples/demo.c3"
       ]
     },
+    "parse_c3": {
+      "type": "executable",
+      "sources": [
+        "src/**",
+        "examples/parse_c3.c3"
+      ]
+    },
     "probe_abi": {
       "type": "executable",
       "sources": [
